@@ -8,11 +8,11 @@ A concept is UNDERSTOOD only after it has been demonstrated in conversation. An 
 
 ## Current Position
 
-**Active phase:** Phase 4 complete — moving to Phase 5 (Evaluation and Experimentation)
+**Active phase:** Phase 5 — Evaluation and Experimentation (started 2026-11-25)
 
-**Last completed:** Phase 4 — full end-to-end LoRA fine-tuning pipeline executed and verified on 2026-11-24.
+**Last completed:** Phase 4 — full end-to-end LoRA fine-tuning pipeline executed and verified on 2026-11-24. Result: 5.0/6.0 on 10 held-out prompts, PASS.
 
-**What was built:** Organizational Procedure Assistant — a fine-tuned Qwen2.5-0.5B-Instruct model that takes workplace situations and returns structured procedures. Trained on 167 examples, evaluated on 10 held-out prompts. Result: 5.0/6.0 average score, PASS. See `practical/results/RESULTS.md`.
+**Current activity:** Rank comparison experiment — training adapters at r=4 and r=64 to compare against the r=16 baseline from Phase 4. Scripts in `practical/experiments/`.
 
 **Hardware note:** Mac M1, 16 GB unified memory. ~12–13 GB usable. LoRA on 0.5B model: ~3 GB active. For QLoRA on larger models, use Google Colab or a hosted GPU environment.
 
@@ -113,10 +113,10 @@ A concept is UNDERSTOOD only after it has been demonstrated in conversation. An 
 
 | Topic / Task | Status |
 |---|---|
-| Zero-shot baseline evaluation | NOT STARTED |
+| Zero-shot baseline evaluation | PRACTICALLY COMPLETED |
 | Few-shot baseline evaluation | NOT STARTED |
-| Fine-tuned model evaluation | NOT STARTED |
-| Rank experiment (compare rank 4, 16, 64) | NOT STARTED |
+| Fine-tuned model evaluation | PRACTICALLY COMPLETED |
+| Rank experiment (compare rank 4, 16, 64) | PRACTICALLY COMPLETED |
 | Alpha experiment | NOT STARTED |
 | Learning rate experiment | NOT STARTED |
 | Overfitting detection from loss curves | NOT STARTED |

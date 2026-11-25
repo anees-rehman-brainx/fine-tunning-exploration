@@ -8,3 +8,5 @@ __pycache__/
 .code-review-graph/
 .code-reviews/
 practical/adapter_v1/checkpoint-*/
+practical/experiments/adapters/*/checkpoint-*/
+practical/experiments/adapters/*/tokenizer.json

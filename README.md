@@ -2,7 +2,7 @@
 
 A structured learning workspace for understanding and implementing LoRA fine-tuning on language models from first principles — not by following a tutorial, but by building, breaking, and fixing every piece of the pipeline.
 
-**Phase 4 is complete.** A Qwen2.5-0.5B-Instruct model was fine-tuned on a custom dataset, evaluated against a held-out baseline, and scored 5.0/6.0 (PASS).
+**Phase 4 complete. Phase 5 in progress.** A Qwen2.5-0.5B-Instruct model was fine-tuned, evaluated at 5.0/6.0 (PASS), and rank comparison experiments are now running (r=4, r=16, r=64).
 
 ---
 
@@ -93,10 +93,16 @@ python inference.py --adapter adapter_v1
     ├── results/
     │   └── RESULTS.md      ← full before/after comparison with training metrics
     │
-    └── adapter_v1/         ← trained LoRA adapter (~16 MB, ready to use)
-        ├── adapter_model.safetensors
-        ├── adapter_config.json
-        └── tokenizer.json
+    ├── adapter_v1/         ← trained LoRA adapter r=16 (~16 MB, ready to use)
+    │   ├── adapter_model.safetensors
+    │   ├── adapter_config.json
+    │   └── tokenizer.json
+    │
+    └── experiments/        ← Phase 5: controlled experiments
+        ├── train_rank.py       ← trains an adapter at any rank (--rank 4/16/64)
+        ├── compare_ranks.py    ← prints metrics table + qualitative comparison
+        ├── adapters/           ← trained adapters for each rank
+        └── results/            ← JSON summaries per rank
 ```
 
 ---

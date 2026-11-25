@@ -12,11 +12,11 @@ This is the full curriculum organized into phases. Each phase has clear topics, 
 | Phase 2 | LoRA | UNDERSTOOD |
 | Phase 3 | QLoRA | IN PROGRESS |
 | Phase 4 | Practical Implementation | PRACTICALLY COMPLETED |
-| Phase 5 | Evaluation and Experimentation | NOT STARTED |
+| Phase 5 | Evaluation and Experimentation | IN PROGRESS |
 | Phase 6 | Production Integration | NOT STARTED |
 | Phase 7 | Capstone Project | NOT STARTED |
 
-**Current position:** Phase 4 complete (2026-11-24). Full end-to-end LoRA pipeline built and executed. Qwen2.5-0.5B-Instruct fine-tuned on Organizational Procedure Assistant task, evaluated at 5.0/6.0, PASS. See `practical/results/RESULTS.md`. Next: Phase 5 (Evaluation and Experimentation) — controlled hyperparameter experiments, rank comparison, failure analysis.
+**Current position:** Phase 5 in progress (started 2026-11-25). Running controlled rank experiments (r=4, r=16, r=64) to understand how rank affects quality, adapter size, and generalization. Phase 4 complete — see `practical/results/RESULTS.md` for baseline results.
 
 ---
 

@@ -1,0 +1,27 @@
+{
+  "rank": 64,
+  "alpha": 128,
+  "trainable_params": 4325376,
+  "total_params": 498358144,
+  "trainable_pct": 0.8679,
+  "train_loss_final": 1.9194,
+  "adapter_size_mb": 16.51,
+  "epoch_logs": [
+    {
+      "epoch": 1,
+      "eval_loss": 1.9898,
+      "eval_accuracy": 0.5857
+    },
+    {
+      "epoch": 2,
+      "eval_loss": 1.4271,
+      "eval_accuracy": 0.6844
+    },
+    {
+      "epoch": 3,
+      "eval_loss": 1.2972,
+      "eval_accuracy": 0.7159
+    }
+  ],
+  "adapter_dir": "experiments/adapters/adapter_r64"
+}
