@@ -23,7 +23,7 @@ A hands-on exploration of fine-tuning large language models with LoRA and QLoRA:
 | Base 7B, full rulebook in the prompt | 663 tokens | 33/40 (82%) | 7 |
 | **Fine-tuned 7B, short prompt** | **72 tokens** | **33/40 (82%)** | **0** |
 
-Fine-tuning taught a private taxonomy and its rules into the model: the same short prompt went from 0% to 82%. It matched a prompt 9x longer on accuracy, and wrote better replies. Full breakdown, every ticket and every raw output: [practical/results/ECOMMERCE_RESULTS.md](practical/results/ECOMMERCE_RESULTS.md).
+Fine-tuning taught a private taxonomy and its rules into the model: the same short prompt went from 0% to 82%. It matched a prompt 9x longer on accuracy, and wrote better replies. Base vs fine-tuned, ticket by ticket: [practical/results/ECOMMERCE_RESULTS.md](practical/results/ECOMMERCE_RESULTS.md).
 
 ---
 
@@ -74,10 +74,10 @@ Retraining and evaluation commands: [Handbook 15.4](FINE-TUNING-HANDBOOK.md#154-
     ├── dataset_ecommerce/            Exp. 3: CartNest taxonomy, dataset generator, train/validation/test data
     ├── evaluation/
     │   ├── evaluate_ecommerce.py     Exp. 3: three-way evaluation (runs on Kaggle)
-    │   ├── report_ecommerce.py       Exp. 3: builds the readable results report
+    │   ├── report_ecommerce.py       Exp. 3: builds ECOMMERCE_RESULTS.md from the evaluation output
     │   └── ...                       Exp. 1: baseline capture, rubric scoring, test prompts
     ├── results/
-    │   ├── ECOMMERCE_RESULTS.md      Exp. 3: readable results report
+    │   ├── ECOMMERCE_RESULTS.md      Exp. 3: base vs fine-tuned, ticket by ticket
     │   ├── ecommerce_eval.jsonl      Exp. 3: raw evaluation output
     │   └── RESULTS.md                Exp. 1: before/after comparison
     ├── requirements-kaggle.txt       Exp. 3: pinned, verified library versions

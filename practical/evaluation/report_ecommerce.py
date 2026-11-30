@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-Turn the CartNest evaluation output (ecommerce_eval.jsonl from evaluate_ecommerce.py) into a readable report.
+Build a ticket-by-ticket comparison of the base model and the fine-tuned model from the CartNest evaluation output
+(ecommerce_eval.jsonl, written by evaluate_ecommerce.py). Both models received the same input: the short system
+prompt plus the ticket.
 
 Usage (from the repo root):
     python practical/evaluation/report_ecommerce.py [path/to/ecommerce_eval.jsonl]
@@ -10,208 +12,86 @@ Output:
 """
 
 import json
-import re
 import sys
-from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "dataset_ecommerce"))
-from cartnest_taxonomy import FULL_SYSTEM, INTENT_TO_DEPARTMENT, SHORT_SYSTEM  # noqa: E402
-
 DEFAULT_INPUT = ROOT / "results" / "ecommerce_eval.jsonl"
 OUTPUT = ROOT / "results" / "ECOMMERCE_RESULTS.md"
 
-RUNS = ["base_short", "base_full", "finetuned"]
-RUN_LABELS = {
-    "base_short": "Base, short prompt",
-    "base_full": "Base, full rulebook prompt",
-    "finetuned": "Fine-tuned, short prompt",
-}
-FIELDS = ["intent_code", "department", "priority"]
-METRICS = ["strict_json"] + FIELDS + ["all_three"]
-METRIC_LABELS = {
-    "strict_json": "Valid JSON only",
-    "intent_code": "Intent code correct",
-    "department": "Department correct",
-    "priority": "Priority correct",
-    "all_three": "**All three correct**",
-}
-PRIORITY_RANK = {"P1": 1, "P2": 2, "P3": 3}
-
-# Heuristics for the reply drafts (not scored by the evaluator): wording that asks for details already given,
-# or that states an order or payment outcome the model cannot know
-ASKS_ORDER_NUMBER = re.compile(r"(provide|share|confirm) (me with )?(your|the) order number", re.I)
-ASKS_FOR_DETAILS = re.compile(r"could you (please )?(provide|share)", re.I)
-ASSERTS_STATE = re.compile(
-    r"has been (shipped|dispatched|processed|delivered)|is (currently )?(being|on its way|in transit|out for)"
-    r"|will (arrive|be delivered|be shipped)|you can expect it",
-    re.I,
-)
+BASE, TUNED = "base_short", "finetuned"
+SCORED = [("intent_code", "Intent code"), ("department", "Department"), ("priority", "Priority")]
+UNSCORED = [("urgency_reason", "Urgency reason"), ("response_draft", "Reply draft")]
+METRICS = [("strict_json", "Valid JSON only"), ("intent_code", "Intent code correct"),
+           ("department", "Department correct"), ("priority", "Priority correct"),
+           ("all_three", "**All three correct**")]
 
 
 def parse(text):
     try:
         obj = json.loads(text)
-        return obj if isinstance(obj, dict) else {}
+        return obj if isinstance(obj, dict) else None
     except json.JSONDecodeError:
-        return {}
+        return None
 
 
-def pct(n, total):
-    return f"{n}/{total} ({n / total:.0%})"
+def esc(value):
+    if value is None:
+        return "null"
+    return str(value).replace("|", "\\|").replace("\n", " ")
 
 
-def short_dept(dept):
-    return (dept or "-").replace("-TEAM", "")
+def subject(ticket):
+    first = ticket.splitlines()[0]
+    return first.replace("Subject:", "").strip() or "(no subject)"
 
 
-def cell(answer, expected):
-    parts = []
-    for field in FIELDS:
-        value = answer.get(field) or "-"
-        if field == "department":
-            value = short_dept(value)
-        parts.append(value if answer.get(field) == expected[field] else f"**{value}**")
-    ok = all(answer.get(f) == expected[f] for f in FIELDS)
-    return ("✓ " if ok else "✗ ") + " · ".join(parts)
+def ticket_section(i, row):
+    expected = row["expected"]
+    base, tuned = parse(row[BASE]["output"]), parse(row[TUNED]["output"])
+    marks = lambda r: "✓" if row[r]["score"]["all_three"] else "✗"  # noqa: E731
 
+    out = [f"### {i}. {subject(row['ticket'])}", "",
+           f"Base {marks(BASE)} &nbsp;·&nbsp; Fine-tuned {marks(TUNED)}", "",
+           "**Input**", "", "```text", row["ticket"], "```", ""]
+    if base is None or tuned is None:
+        for name, r, obj in (("Base model", BASE, base), ("Fine-tuned model", TUNED, tuned)):
+            if obj is None:
+                out += [f"{name} did not return valid JSON:", "", "```text", row[r]["output"], "```", ""]
 
-def one_line(text, limit=70):
-    text = " ".join(text.replace("Subject:", "").split())
-    return text if len(text) <= limit else text[: limit - 1] + "…"
-
-
-def prompt_tokens():
-    from transformers import AutoTokenizer
-
-    tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")  # same tokenizer as Qwen2.5-7B
-    return len(tok(SHORT_SYSTEM)["input_ids"]), len(tok(FULL_SYSTEM)["input_ids"])
+    out += ["| Field | Expected | Base model | Fine-tuned model |", "|---|---|---|---|"]
+    for key, label in SCORED:
+        cells = []
+        for obj in (base, tuned):
+            got = (obj or {}).get(key)
+            cells.append(f"{'✓' if got == expected[key] else '✗'} {esc(got)}")
+        out.append(f"| {label} | {esc(expected[key])} | {cells[0]} | {cells[1]} |")
+    for key, label in UNSCORED:
+        out.append(f"| {label} *(not scored)* | {esc(expected[key])} | {esc((base or {}).get(key))} | "
+                   f"{esc((tuned or {}).get(key))} |")
+    out.append("")
+    return out
 
 
 def build(rows):
     n = len(rows)
-    answers = [{r: parse(row[r]["output"]) for r in RUNS} for row in rows]
-    expected = [row["expected"] for row in rows]
     score = lambda r, m: sum(row[r]["score"][m] for row in rows)  # noqa: E731
 
-    both = sum(row["base_full"]["score"]["all_three"] and row["finetuned"]["score"]["all_three"] for row in rows)
-    only_full = sum(row["base_full"]["score"]["all_three"] and not row["finetuned"]["score"]["all_three"] for row in rows)
-    only_ft = sum(not row["base_full"]["score"]["all_three"] and row["finetuned"]["score"]["all_three"] for row in rows)
-    neither = n - both - only_full - only_ft
-
-    invented = {r: [a[r].get("intent_code") for a in answers if a[r].get("intent_code") not in INTENT_TO_DEPARTMENT]
-                for r in RUNS}
-    over = {r: sum(PRIORITY_RANK.get(a[r].get("priority"), 9) < PRIORITY_RANK[e["priority"]]
-                   for a, e in zip(answers, expected)) for r in RUNS}
-    under = {r: sum(PRIORITY_RANK.get(a[r].get("priority"), 0) > PRIORITY_RANK[e["priority"]]
-                    for a, e in zip(answers, expected)) for r in RUNS}
-    asks_order = {r: sum(bool(ASKS_ORDER_NUMBER.search(a[r].get("response_draft") or "")) and "CN-" in row["ticket"]
-                         for a, row in zip(answers, rows)) for r in RUNS}
-    asks_details = {r: sum(bool(ASKS_FOR_DETAILS.search(a[r].get("response_draft") or "")) for a in answers) for r in RUNS}
-    asserts = {r: sum(bool(ASSERTS_STATE.search(a[r].get("response_draft") or "")) for a in answers) for r in RUNS}
-    short_tokens, full_tokens = prompt_tokens()
-
-    out = []
-    w = out.append
-    w("# CartNest Evaluation Results: Base vs Fine-Tuned Qwen2.5-7B\n")
-    w("Generated by [`practical/evaluation/report_ecommerce.py`](../evaluation/report_ecommerce.py) from "
-      "[`ecommerce_eval.jsonl`](ecommerce_eval.jsonl). Do not edit by hand; re-run the script after a new evaluation.\n")
-    w("| | |\n|---|---|")
-    w("| **Model** | Qwen2.5-7B-Instruct, 4-bit NF4, QLoRA adapter r=16 on all linear layers |")
-    w(f"| **Test set** | {n} hand-written CartNest tickets, never seen in training, covering all 17 intents |")
-    w("| **Decoding** | Greedy, up to 200 new tokens |")
-    w("| **Scoring** | Exact match on intent code, department and priority |")
-    w("| **Run** | Kaggle T4, 2026-11-30 |\n")
-    w("The three setups:\n")
-    w("| Setup | Model | System prompt |\n|---|---|---|")
-    w(f"| {RUN_LABELS['base_short']} | Base 7B | Short prompt, no taxonomy ({short_tokens} tokens) |")
-    w(f"| {RUN_LABELS['base_full']} | Base 7B | All codes, definitions and priority rules ({full_tokens} tokens) |")
-    w(f"| {RUN_LABELS['finetuned']} | Base 7B + adapter | Same short prompt as the first setup ({short_tokens} tokens) |\n")
-
-    w("## Scoreboard\n")
-    w("| Metric | " + " | ".join(RUN_LABELS[r] for r in RUNS) + " |")
-    w("|---|" + "---|" * len(RUNS))
-    for m in METRICS:
-        w(f"| {METRIC_LABELS[m]} | " + " | ".join(pct(score(r, m), n) for r in RUNS) + " |")
-    w("")
-
-    w("## What the Numbers Say\n")
-    w(f"1. **Without the taxonomy, the base model cannot do the task.** With the short prompt it got "
-      f"{score('base_short', 'intent_code')}/{n} intent codes and {score('base_short', 'department')}/{n} departments right: "
-      f"it invents its own labels (for example `{invented['base_short'][0]}`).")
-    w(f"2. **Fine-tuning taught the taxonomy into the weights.** With the same short prompt, the fine-tuned model got "
-      f"{score('finetuned', 'all_three')}/{n} tickets fully right, up from {score('base_short', 'all_three')}/{n}.")
-    gap = score("finetuned", "all_three") - score("base_full", "all_three")
-    verdict = ("ties" if abs(gap) <= 1 else "beats" if gap > 0 else "trails")
-    w(f"3. **On classification accuracy, fine-tuning {verdict} the full-rulebook prompt** "
-      f"({score('finetuned', 'all_three')}/{n} vs {score('base_full', 'all_three')}/{n}; each ticket is worth "
-      f"{100 / n:.1f} points). Head to head: both right on {both}, only the rulebook prompt right on {only_full}, "
-      f"only the fine-tuned model right on {only_ft}, both wrong on {neither}.")
-    w(f"4. **The fine-tuned model uses a {full_tokens / short_tokens:.1f}x shorter system prompt** "
-      f"({short_tokens} vs {full_tokens} tokens), which cuts input cost and latency on every request.")
-    w("5. **Per field, fine-tuned vs rulebook prompt:** "
-      + "; ".join(f"{f.replace('_', ' ')} {score('finetuned', f)} vs {score('base_full', f)}" for f in FIELDS)
-      + f". The fine-tuned model invented {len(invented['finetuned'])} intent code(s) outside the taxonomy; "
-        f"the rulebook prompt invented {len(invented['base_full'])}.")
-    w("6. **The reply drafts differ a lot** even though they are not scored; see below.\n")
-
-    w("## Error Analysis\n")
-    w("| Error type | " + " | ".join(RUN_LABELS[r] for r in RUNS) + " |")
-    w("|---|" + "---|" * len(RUNS))
-    w("| Intent code not in the taxonomy (invented) | " + " | ".join(str(len(invented[r])) for r in RUNS) + " |")
-    w("| Priority too high (over-escalated) | " + " | ".join(str(over[r]) for r in RUNS) + " |")
-    w("| Priority too low (under-escalated) | " + " | ".join(str(under[r]) for r in RUNS) + " |")
-    w("")
-    for r in ["base_full", "finetuned"]:
-        codes = Counter(invented[r])
-        if codes:
-            w(f"**Invented codes, {RUN_LABELS[r].lower()}:** " + ", ".join(f"`{c}`" for c in codes) + "\n")
-    for r in ["base_full", "finetuned"]:
-        misses = [(i, row, a[r], e) for i, (row, a, e) in enumerate(zip(rows, answers, expected), 1)
-                  if not row[r]["score"]["all_three"]]
-        w(f"**Misses, {RUN_LABELS[r].lower()} ({len(misses)}):**\n")
-        w("| # | Ticket | Expected | Got |\n|---|---|---|---|")
-        for i, row, got, e in misses:
-            exp = f"{e['intent_code']} · {short_dept(e['department'])} · {e['priority']}"
-            w(f"| {i} | {one_line(row['ticket'])} | {exp} | {cell(got, e)[2:]} |")
-        w("")
-    w("Interpretation of these errors and the fixes they suggest are in the "
-      "[handbook, section 14.7](../../FINE-TUNING-HANDBOOK.md#147-error-analysis).\n")
-
-    w("## Reply Drafts\n")
-    w("The reply draft is not scored, but it is what a customer would read. Counts below come from simple text patterns, "
-      "so treat them as indicators and read the examples.\n")
-    w("| Reply behavior | " + " | ".join(RUN_LABELS[r] for r in RUNS) + " |")
-    w("|---|" + "---|" * len(RUNS))
-    w("| Asks for the order number although the ticket already contains it | " + " | ".join(str(asks_order[r]) for r in RUNS) + " |")
-    w("| Replies by asking the customer for more information instead of giving a next step | " + " | ".join(str(asks_details[r]) for r in RUNS) + " |")
-    w("| States an order outcome the model cannot know (\"has been shipped\") | " + " | ".join(str(asserts[r]) for r in RUNS) + " |")
-    w("")
-    w("The fine-tuned model writes in the house style it was trained on: it acknowledges the issue and gives a concrete "
-      "next step with a timeframe. Those timeframes come from the training data, so in production they must match real "
-      "company policy.\n")
-
-    w("## Every Ticket\n")
-    w("Each cell shows `intent · department · priority`. ✓ means all three are correct; wrong values are **bold**.\n")
-    w("| # | Ticket | Expected | " + " | ".join(RUN_LABELS[r] for r in RUNS) + " |")
-    w("|---|---|---|" + "---|" * len(RUNS))
-    for i, (row, a, e) in enumerate(zip(rows, answers, expected), 1):
-        exp = f"{e['intent_code']} · {short_dept(e['department'])} · {e['priority']}"
-        w(f"| {i} | {one_line(row['ticket'])} | {exp} | " + " | ".join(cell(a[r], e) for r in RUNS) + " |")
-    w("")
-
-    w("## Full Outputs\n")
-    w("Expand a ticket to see the raw output of each setup.\n")
-    for i, (row, a, e) in enumerate(zip(rows, answers, expected), 1):
-        marks = " ".join(("✓" if row[r]["score"]["all_three"] else "✗") for r in RUNS)
-        w(f"<details>\n<summary><b>#{i}</b> {one_line(row['ticket'], 90)} &nbsp; [{marks}]</summary>\n")
-        w("**Ticket**\n\n```text\n" + row["ticket"] + "\n```\n")
-        w("**Expected**\n\n```json\n" + json.dumps(e, indent=2, ensure_ascii=False) + "\n```\n")
-        for r in RUNS:
-            body = json.dumps(a[r], indent=2, ensure_ascii=False) if a[r] else row[r]["output"]
-            w(f"**{RUN_LABELS[r]}** {'✓' if row[r]['score']['all_three'] else '✗'}\n\n```json\n{body}\n```\n")
-        w("</details>\n")
+    out = ["# CartNest Evaluation: Base vs Fine-Tuned Qwen2.5-7B", "",
+           "Generated by [`practical/evaluation/report_ecommerce.py`](../evaluation/report_ecommerce.py) from "
+           "[`ecommerce_eval.jsonl`](ecommerce_eval.jsonl). Re-run the script after a new evaluation instead of editing "
+           "this file.", "",
+           f"Both models received **exactly the same input** for each of the {n} held-out test tickets: the same short "
+           "system prompt and the ticket text. The only difference is the trained QLoRA adapter. Intent code, department "
+           "and priority are scored by exact match; the urgency reason and reply draft are shown but not scored.", "",
+           "## Summary", "",
+           "| Metric | Base model | Fine-tuned model |", "|---|---|---|"]
+    for key, label in METRICS:
+        out.append(f"| {label} | {score(BASE, key)}/{n} ({score(BASE, key) / n:.0%}) | "
+                   f"{score(TUNED, key)}/{n} ({score(TUNED, key) / n:.0%}) |")
+    out += ["", "## Ticket by Ticket", "", "✓ = matches the expected value, ✗ = does not.", ""]
+    for i, row in enumerate(rows, 1):
+        out += ticket_section(i, row)
     return "\n".join(out)
 
 

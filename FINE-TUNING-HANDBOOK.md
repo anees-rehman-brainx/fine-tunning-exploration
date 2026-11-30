@@ -989,7 +989,7 @@ An example (ticket #21, "when do i get my refund for the headset i returned, CN-
 3. **On classification accuracy, fine-tuning tied the 663-token rulebook prompt.** This was one of the outcomes we said in advance would be a valid finding: for a 17-code taxonomy, a 7B model can follow a long rulebook well. With 40 tickets, each worth 2.5 points, the per-field differences (intent 35 vs 38, department 38 vs 37, priority 38 vs 36) are within noise.
 4. **Fine-tuning's clear wins were cost and behavior:** a 9.2x shorter system prompt on every request, more consistent priority rules, and replies that follow the house playbook, never re-ask for given details, and never claim an order state the model cannot know.
 
-Per-ticket results, every raw output and the full error tables: [practical/results/ECOMMERCE_RESULTS.md](practical/results/ECOMMERCE_RESULTS.md).
+Ticket-by-ticket comparison of the base and fine-tuned outputs for the same input: [practical/results/ECOMMERCE_RESULTS.md](practical/results/ECOMMERCE_RESULTS.md). The rulebook-prompt figures above come from the same evaluation file ([ecommerce_eval.jsonl](practical/results/ecommerce_eval.jsonl), field `base_full`).
 
 **Training (from notebook Step 4):** to be added. Record the loss per epoch, total training time and peak GPU memory from the next run's output here and in [9.2](#92-model-size-by-approach) and [9.4](#94-our-measurements).
 
@@ -1062,7 +1062,7 @@ fine-tunning-exploration/
     ├── results/
     │   ├── RESULTS.md            Exp. 1: full before/after comparison
     │   ├── ecommerce_eval.jsonl  Exp. 3: raw evaluation output downloaded from Kaggle
-    │   └── ECOMMERCE_RESULTS.md  Exp. 3: readable report generated from the JSONL
+    │   └── ECOMMERCE_RESULTS.md  Exp. 3: base vs fine-tuned, ticket by ticket (generated)
     ├── experiments/              Exp. 2: rank comparison scripts, adapters, results
     │
     ├── train_qlora.py            Exp. 3: 7B QLoRA training (Kaggle)
@@ -1133,7 +1133,7 @@ fine-tunning-exploration/
    practical/.venv/bin/python practical/evaluation/report_ecommerce.py
    ```
 
-   This writes [practical/results/ECOMMERCE_RESULTS.md](practical/results/ECOMMERCE_RESULTS.md): the scoreboard, error tables, reply-draft comparison, every ticket side by side and every raw output. Commit both files.
+   This writes [practical/results/ECOMMERCE_RESULTS.md](practical/results/ECOMMERCE_RESULTS.md): a summary and a ticket-by-ticket comparison of the base and fine-tuned outputs for the same input. Commit both files.
 
 **To pick up a code change:** push the change from your machine, then re-run Step 2 (it pulls), and re-run from the step that changed.
 
