@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
 """
-QLoRA Training Script — runs on Kaggle or Google Colab (CUDA GPU required)
+QLoRA Training Script — runs on Kaggle T4 GPU (CUDA required)
 
-This is the QLoRA version of train.py. The only differences are:
-  1. BitsAndBytesConfig — loads base model in 4-bit NF4
-  2. prepare_model_for_kbit_training — required before attaching LoRA
-  3. bf16=True — Kaggle/Colab T4 supports BF16, unlike Mac MPS
-
-Everything else (dataset format, LoRA config, SFTTrainer) is identical to train.py.
-
-Usage (run inside the Kaggle or Colab notebook):
-    python train_qlora.py
+Usage (from inside the Kaggle notebook):
+    !python fine-tunning-exploration/practical/train_qlora.py
 
 Output:
-    /content/adapter_qlora/   — saved to local VM storage (download after training)
+    /kaggle/working/adapter_qlora/
 """
 
 import json
 import os
+
+# Must be set before torch is imported — restricts to single GPU
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
 import torch
 from datasets import Dataset
@@ -30,9 +28,9 @@ from trl import SFTConfig, SFTTrainer
 # ---------------------------------------------------------------------------
 
 MODEL_NAME  = "Qwen/Qwen2.5-7B-Instruct"
-TRAIN_DATA  = "dataset/train.jsonl"
-VAL_DATA    = "dataset/validation.jsonl"
-OUTPUT_DIR  = "/content/adapter_qlora"
+TRAIN_DATA  = "fine-tunning-exploration/practical/dataset/train.jsonl"
+VAL_DATA    = "fine-tunning-exploration/practical/dataset/validation.jsonl"
+OUTPUT_DIR  = "/kaggle/working/adapter_qlora"
 MAX_SEQ_LEN = 1024
 
 LORA_R       = 16
@@ -55,13 +53,10 @@ def load_jsonl(path):
 
 
 def format_examples(batch, tokenizer):
-    texts = []
-    for msgs in batch["messages"]:
-        text = tokenizer.apply_chat_template(
-            msgs, tokenize=False, add_generation_prompt=False
-        )
-        texts.append(text)
-    return {"text": texts}
+    return {"text": [
+        tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=False)
+        for msgs in batch["messages"]
+    ]}
 
 
 # ---------------------------------------------------------------------------
@@ -69,28 +64,24 @@ def format_examples(batch, tokenizer):
 # ---------------------------------------------------------------------------
 
 def main():
-    os.environ["TOKENIZERS_PARALLELISM"] = "false"
-
     if not torch.cuda.is_available():
-        raise RuntimeError("CUDA not available. This script must run on a GPU (Colab T4 or better).")
+        raise RuntimeError("CUDA not available. This script requires a GPU.")
 
-    print(f"\nDevice : cuda ({torch.cuda.get_device_name(0)})")
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    print(f"Device : {torch.cuda.get_device_name(0)}")
     print(f"Model  : {MODEL_NAME}")
     print(f"Output : {OUTPUT_DIR}\n")
 
-    # ------------------------------------------------------------------
     # 1. Tokenizer
-    # ------------------------------------------------------------------
     print("Loading tokenizer...")
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
 
-    # ------------------------------------------------------------------
-    # 2. QLoRA: load base model in 4-bit NF4
-    # ------------------------------------------------------------------
-    print("Loading base model in 4-bit NF4 (QLoRA)...")
+    # 2. Load base model in 4-bit NF4
+    print("Loading base model in 4-bit NF4...")
     bnb_config = BitsAndBytesConfig(
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
@@ -100,20 +91,17 @@ def main():
     model = AutoModelForCausalLM.from_pretrained(
         MODEL_NAME,
         quantization_config=bnb_config,
-        device_map="auto",
+        device_map={"": 0},
     )
     model.config.use_cache = False
+    torch.cuda.empty_cache()
 
-    # ------------------------------------------------------------------
-    # 3. QLoRA: prepare model for k-bit training (required step)
-    # ------------------------------------------------------------------
-    print("Preparing model for QLoRA training...")
+    # 3. Prepare for k-bit training
+    print("Preparing model for QLoRA...")
     model = prepare_model_for_kbit_training(model)
 
-    # ------------------------------------------------------------------
-    # 4. LoRA adapters (identical to train.py)
-    # ------------------------------------------------------------------
-    print("Applying LoRA adapters...")
+    # 4. Attach LoRA adapters
+    print("Attaching LoRA adapters...")
     lora_config = LoraConfig(
         r=LORA_R,
         lora_alpha=LORA_ALPHA,
@@ -125,27 +113,15 @@ def main():
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
 
-    # ------------------------------------------------------------------
-    # 5. Dataset (identical to train.py)
-    # ------------------------------------------------------------------
-    print("\nLoading and formatting dataset...")
+    # 5. Dataset
+    print("\nLoading dataset...")
     train_ds = Dataset.from_list(load_jsonl(TRAIN_DATA))
     val_ds   = Dataset.from_list(load_jsonl(VAL_DATA))
-
-    train_ds = train_ds.map(
-        lambda b: format_examples(b, tokenizer),
-        batched=True, remove_columns=["messages"], desc="Formatting train"
-    )
-    val_ds = val_ds.map(
-        lambda b: format_examples(b, tokenizer),
-        batched=True, remove_columns=["messages"], desc="Formatting val"
-    )
-
+    train_ds = train_ds.map(lambda b: format_examples(b, tokenizer), batched=True, remove_columns=["messages"])
+    val_ds   = val_ds.map(lambda b: format_examples(b, tokenizer),   batched=True, remove_columns=["messages"])
     print(f"Train: {len(train_ds)} | Val: {len(val_ds)}")
 
-    # ------------------------------------------------------------------
     # 6. Training config
-    # ------------------------------------------------------------------
     training_args = SFTConfig(
         output_dir=OUTPUT_DIR,
         num_train_epochs=EPOCHS,
@@ -156,7 +132,7 @@ def main():
         lr_scheduler_type="cosine",
         warmup_steps=2,
         fp16=False,
-        bf16=True,              # BF16 enabled on Colab GPU (not available on Mac MPS)
+        bf16=True,
         eval_strategy="epoch",
         save_strategy="epoch",
         load_best_model_at_end=True,
@@ -169,9 +145,7 @@ def main():
         max_length=MAX_SEQ_LEN,
     )
 
-    # ------------------------------------------------------------------
-    # 7. SFTTrainer (identical to train.py)
-    # ------------------------------------------------------------------
+    # 7. Train
     trainer = SFTTrainer(
         model=model,
         args=training_args,
@@ -179,22 +153,14 @@ def main():
         eval_dataset=val_ds,
         processing_class=tokenizer,
     )
-
-    # ------------------------------------------------------------------
-    # 8. Train
-    # ------------------------------------------------------------------
     print("\nStarting training...")
-    print("Watch: train/loss going DOWN + eval/loss going DOWN = healthy\n")
     trainer.train()
 
-    # ------------------------------------------------------------------
-    # 9. Save adapter
-    # ------------------------------------------------------------------
-    print(f"\nSaving adapter to {OUTPUT_DIR} ...")
+    # 8. Save adapter
+    print(f"\nSaving adapter to {OUTPUT_DIR}...")
     trainer.model.save_pretrained(OUTPUT_DIR)
     tokenizer.save_pretrained(OUTPUT_DIR)
-    print("Done. Adapter saved.")
-    print("\nDownload the adapter_qlora/ folder from the Output panel.")
+    print("Done. Download adapter_qlora/ from the Output panel on the right.")
 
 
 if __name__ == "__main__":
