@@ -712,7 +712,7 @@ Use this when: you want to serve via Hugging Face Inference Endpoints, share the
 - [ ] Deployment option chosen (A / B / C)
 - [ ] Inference script or server written and tested
 - [ ] One real-world prompt tested end-to-end through the deployed system
-- [ ] Results documented in PROGRESS.md
+- [ ] Results documented in the handbook (FINE-TUNING-HANDBOOK.md)
 
 ---
 

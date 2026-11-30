@@ -1,6 +1,6 @@
 # Advanced Curriculum — From Fine-Tuning to Production
 
-This document is the continuation of the main ROADMAP.md. It covers everything from Phase 6 onwards, structured the same way the earlier phases were — learn the concept first, understand it deeply, then build it practically. No phase moves forward until the checkpoint is answered.
+This document plans the phases after the core curriculum summarized in FINE-TUNING-HANDBOOK.md. It covers everything from Phase 6 onwards, structured the same way the earlier phases were — learn the concept first, understand it deeply, then build it practically. No phase moves forward until the checkpoint is answered.
 
 ---
 
