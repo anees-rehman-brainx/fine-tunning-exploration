@@ -113,11 +113,6 @@ def main():
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
 
-    # Qwen defaults to BF16 — T4 only supports FP16, so cast LoRA params explicitly
-    for param in model.parameters():
-        if param.requires_grad:
-            param.data = param.data.to(torch.float16)
-
     # 5. Dataset
     print("\nLoading dataset...")
     train_ds = Dataset.from_list(load_jsonl(TRAIN_DATA))
@@ -158,6 +153,13 @@ def main():
         eval_dataset=val_ds,
         processing_class=tokenizer,
     )
+
+    # TRL casts LoRA weights to bf16 for quantized models; T4 has no bf16 and fp16 AMP needs fp32 weights
+    for param in trainer.model.parameters():
+        if param.requires_grad:
+            param.data = param.data.float()
+    print("Trainable param dtypes:", {str(p.dtype) for p in trainer.model.parameters() if p.requires_grad})
+
     print("\nStarting training...")
     trainer.train()
 
