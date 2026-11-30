@@ -1,0 +1,7 @@
+# Versions verified on Kaggle T4 (Python 3.13)
+transformers==5.20.2
+peft==0.21.2
+trl==1.19.0
+bitsandbytes==0.50.2
+accelerate
+datasets
