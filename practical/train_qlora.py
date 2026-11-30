@@ -28,8 +28,8 @@ from trl import SFTConfig, SFTTrainer
 # ---------------------------------------------------------------------------
 
 MODEL_NAME  = "Qwen/Qwen2.5-7B-Instruct"
-TRAIN_DATA  = "fine-tunning-exploration/practical/dataset/train.jsonl"
-VAL_DATA    = "fine-tunning-exploration/practical/dataset/validation.jsonl"
+TRAIN_DATA  = "fine-tunning-exploration/practical/dataset_ecommerce/train.jsonl"
+VAL_DATA    = "fine-tunning-exploration/practical/dataset_ecommerce/validation.jsonl"
 OUTPUT_DIR  = "/kaggle/working/adapter_qlora"
 MAX_SEQ_LEN = 1024
 
